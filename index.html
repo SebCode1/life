@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Life" />
+  <meta name="theme-color" content="#000000" />
+  <title>Life</title>
+  <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22Life%22%2C%22short_name%22%3A%22Life%22%2C%22start_url%22%3A%22.%2F%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23000000%22%2C%22theme_color%22%3A%22%23000000%22%7D" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='30' fill='%230b0b0d'/%3E%3Ccircle cx='64' cy='64' r='38' fill='none' stroke='%2330d158' stroke-width='12'/%3E%3Cpath d='M48 65l11 11 22-24' fill='none' stroke='%23ffffff' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230b0b0d'/%3E%3Ccircle cx='90' cy='90' r='54' fill='none' stroke='%2330d158' stroke-width='16'/%3E%3Cpath d='M67 91l16 16 32-35' fill='none' stroke='%23ffffff' stroke-width='14' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <main class="app">
+    <!-- ==================== PŘEHLED ==================== -->
+    <section id="view-dashboard" class="view active">
+      <div class="header">
+        <div>
+          <h1>Přehled</h1>
+          <div class="subtitle" id="dash-subtitle"></div>
+        </div>
+        <button type="button" class="btn-pill" id="btn-test-notif">Test upozornění</button>
+      </div>
+
+      <!-- Czech Name Day & Public Holiday Card -->
+      <div id="day-info-card" class="day-info-card"></div>
+
+      <!-- Calories & Macros Card -->
+      <div class="card">
+        <div class="ring-wrap">
+          <svg class="ring-svg" viewBox="0 0 180 180" aria-hidden="true">
+            <circle class="ring-bg" cx="90" cy="90" r="76"></circle>
+            <circle class="ring-progress" id="kcal-ring" cx="90" cy="90" r="76" stroke-dasharray="477.52" stroke-dashoffset="477.52"></circle>
+          </svg>
+          <div class="ring-center">
+            <div class="ring-val" id="kcal-consumed">0</div>
+            <div class="ring-sub" id="kcal-target-label">z 2616 kcal</div>
+          </div>
+        </div>
+
+        <div class="grid-3" id="macro-grid"></div>
+      </div>
+
+      <!-- Water quick strip -->
+      <div class="card card-compact">
+        <div class="row-between">
+          <div>
+            <div class="item-name-strong">Pitný režim</div>
+            <div class="muted small" id="water-label">0 / 3000 ml</div>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn btn-secondary btn-sm" data-action="add-water" data-delta="-250">−250</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="add-water" data-delta="250">+250 ml</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-action="add-water" data-delta="500">+500</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timeline -->
+      <div class="card">
+        <div class="card-title">
+          <span>Časová osa dne (To-do + Kalendář)</span>
+          <button type="button" class="btn-pill" data-action="open-quick" data-tab="todo">+ Úkol</button>
+        </div>
+        <div id="timeline-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== GYM (AI COACH) ==================== -->
+    <section id="view-gym" class="view">
+      <div class="header">
+        <div>
+          <h1>Gym</h1>
+          <div class="subtitle" id="gym-subtitle">AI Coach · dnešní plán a časovač pauz</div>
+        </div>
+        <button type="button" class="btn-pill" data-action="finish-workout">Uložit trénink</button>
+      </div>
+
+      <!-- AI Coach Today's Plan Card -->
+      <div id="gym-coach-card" class="coach-card"></div>
+
+      <!-- Rest Timer -->
+      <div class="timer-bar" id="timer-bar">
+        <div>
+          <div class="muted small">
+            Pauza mezi sériemi
+            <span id="timer-wakelock-badge" class="wakelock-badge hidden">Displej aktivní</span>
+          </div>
+          <div class="timer-display" id="timer-display">00:00</div>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-secondary btn-sm" data-action="start-timer" data-sec="60">60s</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-action="start-timer" data-sec="90">90s</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-action="start-timer" data-sec="120">120s</button>
+          <button type="button" class="btn btn-danger btn-sm" data-action="stop-timer" aria-label="Zastavit časovač">✕</button>
+        </div>
+      </div>
+
+      <!-- Warmup / Stretching Block (tailored to today's AI Coach plan) -->
+      <div id="gym-warmup-card"></div>
+
+      <!-- Exercises -->
+      <div id="gym-exercises-list"></div>
+
+      <!-- Add Exercise -->
+      <div class="card">
+        <div class="card-title">Přidat cvik do dnešního plánu</div>
+        <form id="gym-add-form" class="form-stack">
+          <input id="gym-ex-name" type="text" placeholder="Název cviku (např. Bench press)" />
+          <div class="grid-3">
+            <div>
+              <label class="field-label" for="gym-ex-sets">Série</label>
+              <input id="gym-ex-sets" type="number" inputmode="numeric" value="4" min="1" max="12" />
+            </div>
+            <div>
+              <label class="field-label" for="gym-ex-reps">Opakování</label>
+              <input id="gym-ex-reps" type="text" value="8-10" />
+            </div>
+            <div>
+              <label class="field-label" for="gym-ex-weight">Váha (kg)</label>
+              <input id="gym-ex-weight" type="number" inputmode="decimal" value="60" step="0.5" min="0" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Přidat cvik</button>
+        </form>
+      </div>
+
+      <!-- Supplementary Weekly Overview Po–Ne (interactive day preview) -->
+      <div class="card">
+        <div class="card-title">
+          <span>Týdenní přehled (Po–Ne)</span>
+          <span class="muted small">klepni na den pro náhled</span>
+        </div>
+        <div id="gym-week-strip" class="week-strip"></div>
+        <div id="gym-week-day-detail"></div>
+      </div>
+
+      <!-- Workout History -->
+      <div class="card">
+        <div class="card-title">Poslední odtrénované dny</div>
+        <div id="gym-history-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== JÍDLA ==================== -->
+    <section id="view-food" class="view">
+      <div class="food-header">
+        <div class="food-header-top">
+          <h1>Jídla</h1>
+          <input id="food-date-picker" class="date-picker-compact" type="date" aria-label="Datum jídelníčku" />
+        </div>
+        <div class="food-macro-bar" id="food-subtitle"></div>
+      </div>
+
+      <!-- Sub-tabs (horizontally scrollable without viewport overflow) -->
+      <div class="pills-row">
+        <button type="button" class="seg-pill active" data-foodtab="log">Dnešní jídelníček</button>
+        <button type="button" class="seg-pill" data-foodtab="search">Open Food Facts</button>
+        <button type="button" class="seg-pill" data-foodtab="smart">AI / Rychlý odhad</button>
+        <button type="button" class="seg-pill" data-foodtab="recipes">Moje recepty</button>
+      </div>
+
+      <!-- Food Log -->
+      <div id="food-tab-log">
+        <div id="food-log-container"></div>
+      </div>
+
+      <!-- Open Food Facts Search -->
+      <div id="food-tab-search" class="hidden">
+        <div class="card">
+          <div class="card-title">Hledat potravinu (Open Food Facts)</div>
+          <form id="off-search-form" class="form-stack">
+            <div class="flex-row">
+              <input id="off-query" type="text" placeholder="Např. skyr, tvaroh, buldak, ovesné vločky..." />
+              <button type="submit" class="btn btn-primary btn-shrink-0">Hledat</button>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="off-grams">Množství (g)</label>
+                <input id="off-grams" type="number" inputmode="decimal" value="100" min="1" />
+              </div>
+              <div>
+                <label class="field-label" for="off-slot">Chod</label>
+                <select id="off-slot">
+                  <option value="Snídaně">Snídaně</option>
+                  <option value="Oběd" selected>Oběd</option>
+                  <option value="Večeře">Večeře</option>
+                  <option value="Svačina">Svačina</option>
+                </select>
+              </div>
+            </div>
+          </form>
+          <div id="off-results" class="mt-10"></div>
+        </div>
+      </div>
+
+      <!-- Smart / AI Estimate & Manual -->
+      <div id="food-tab-smart" class="hidden">
+        <!-- Camera Food / Fridge Scanner (Multimodal Gemini) -->
+        <div class="card">
+          <div class="card-title">
+            <span>Focení jídla / lednice (AI verdikt)</span>
+          </div>
+          <div class="form-stack">
+            <div class="segment-duo" role="group" aria-label="Režim focení">
+              <button type="button" class="seg-duo-btn active" data-action="food-photo-mode" data-mode="meal">🍽 Talíř / potravina</button>
+              <button type="button" class="seg-duo-btn" data-action="food-photo-mode" data-mode="fridge">🧊 Lednice / suroviny</button>
+            </div>
+            <input id="food-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
+            <input id="food-gallery-input" type="file" accept="image/*" class="hidden" />
+            <div class="grid-2">
+              <button type="button" class="btn btn-primary" data-action="pick-food-camera">📸 Vyfotit kamerou</button>
+              <button type="button" class="btn btn-secondary" data-action="pick-food-gallery">🖼 Z galerie</button>
+            </div>
+            <!-- Textový chat + mikrofon pro režim Lednice / suroviny (funguje i bez fotky) -->
+            <div id="fridge-chat-box" class="fridge-chat-box hidden">
+              <label class="field-label" for="fridge-chat-input">Co máš v lednici / na co máš chuť? (funguje i bez fotky nebo s fotkou výše)</label>
+              <div class="fridge-input-row">
+                <textarea id="fridge-chat-input" rows="2" placeholder="Např.: mám kuřecí prsa, vejce, rýži a špenát — chci rychlou večeři s hodně bílkovinami"></textarea>
+                <button type="button" id="fridge-mic-btn" class="mic-inline-btn" data-action="toggle-fridge-voice" aria-label="Nadiktovat suroviny hlasem">🎙️</button>
+              </div>
+              <div id="fridge-voice-status" class="muted small hidden"></div>
+              <button type="button" class="btn btn-primary btn-full" data-action="generate-fridge-recipe">Složit recept z lednice (AI)</button>
+            </div>
+            <div id="food-photo-preview-box"></div>
+          </div>
+          <div class="muted small mt-10">AI vyhodnotí fotku (nebo suroviny z lednice) proti zbývajícím makrům (<b>ANO / JEN PŮLKU / RADĚJI NE</b>) a otevře potvrzovací kartu před zápisem. Fotka se neukládá do záloh.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Chytrý zápis / AI odhad</div>
+          <div class="form-stack">
+            <textarea id="smart-food-input" rows="2" placeholder="Např.: 200g kuřecí prsa smažená na másle a 100g rýže nebo 3 vejce a 80g chleba"></textarea>
+            <select id="smart-food-slot" aria-label="Chod jídla">
+              <option value="Snídaně">Snídaně</option>
+              <option value="Oběd" selected>Oběd</option>
+              <option value="Večeře">Večeře</option>
+              <option value="Svačina">Svačina</option>
+            </select>
+            <div class="grid-2">
+              <button type="button" class="btn btn-secondary" data-action="parse-local-food">Odhadnout lokálně</button>
+              <button type="button" class="btn btn-primary" data-action="estimate-gemini-food">AI odhad (Gemini)</button>
+            </div>
+          </div>
+          <div class="muted small mt-10">AI nejprve ukáže své předpoklady včetně skrytých tuků (máslo/olej při přípravě) — jídlo zapíše až po tvém potvrzení.</div>
+        </div>
+
+        <!-- Confirmation card mount point -->
+        <div id="ai-food-confirm-container"></div>
+
+        <div class="card">
+          <div class="card-title">Ruční zápis potraviny</div>
+          <form id="manual-food-form" class="form-stack">
+            <input id="man-name" type="text" placeholder="Název jídla" />
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="man-kcal">Kalorie (kcal)</label>
+                <input id="man-kcal" type="number" inputmode="decimal" placeholder="0" min="0" />
+              </div>
+              <div>
+                <label class="field-label" for="man-pro">Bílkoviny (g)</label>
+                <input id="man-pro" type="number" inputmode="decimal" placeholder="0" min="0" />
+              </div>
+              <div>
+                <label class="field-label" for="man-carb">Sacharidy (g)</label>
+                <input id="man-carb" type="number" inputmode="decimal" placeholder="0" min="0" />
+              </div>
+              <div>
+                <label class="field-label" for="man-fat">Tuky (g)</label>
+                <input id="man-fat" type="number" inputmode="decimal" placeholder="0" min="0" />
+              </div>
+              <div>
+                <label class="field-label" for="man-fib">Vláknina (g)</label>
+                <input id="man-fib" type="number" inputmode="decimal" placeholder="0" min="0" />
+              </div>
+              <div>
+                <label class="field-label" for="man-sug">Cukry (g)</label>
+                <input id="man-sug" type="number" inputmode="decimal" placeholder="0" min="0" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="man-salt">Sůl (g)</label>
+                <input id="man-salt" type="number" inputmode="decimal" placeholder="0" step="0.1" min="0" />
+              </div>
+              <div>
+                <label class="field-label" for="man-slot">Chod</label>
+                <select id="man-slot">
+                  <option value="Snídaně">Snídaně</option>
+                  <option value="Oběd" selected>Oběd</option>
+                  <option value="Večeře">Večeře</option>
+                  <option value="Svačina">Svačina</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="field-label">Fotka pro recept (volitelné, malý náhled)</label>
+              <input id="man-recipe-photo-input" type="file" accept="image/*" class="hidden" />
+              <div class="flex-row">
+                <button type="button" class="btn btn-secondary btn-sm" data-action="pick-manual-recipe-photo">📷 Vybrat fotku receptu</button>
+                <span id="man-recipe-photo-status" class="muted small flex-1">Bez fotky</span>
+                <button type="button" id="man-recipe-photo-clear" class="icon-btn hidden" title="Odebrat fotku" data-action="clear-manual-recipe-photo">✕</button>
+              </div>
+            </div>
+            <div class="grid-2">
+              <button type="submit" class="btn btn-primary">Zapsat do dne</button>
+              <button type="button" class="btn btn-secondary" data-action="add-manual-recipe">Zapsat + Recept</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Recipes -->
+      <div id="food-tab-recipes" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span>Uložené recepty a stálice</span>
+          </div>
+          <div class="form-stack mt-8">
+            <div>
+              <label class="field-label" for="recipes-slot">Přidat recept do chodu</label>
+              <select id="recipes-slot">
+                <option value="Snídaně">Snídaně</option>
+                <option value="Oběd" selected>Oběd</option>
+                <option value="Večeře">Večeře</option>
+                <option value="Svačina">Svačina</option>
+              </select>
+            </div>
+          </div>
+          <div id="recipes-list" class="mt-10"></div>
+          <input id="recipe-edit-photo-input" type="file" accept="image/*" class="hidden" />
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VÍCE ==================== -->
+    <section id="view-more" class="view">
+      <div class="header">
+        <div>
+          <h1>Více</h1>
+        </div>
+      </div>
+
+      <div class="pills-row">
+        <button type="button" class="seg-pill active" data-moretab="calendar">Kalendář</button>
+        <button type="button" class="seg-pill" data-moretab="routines">Rutiny</button>
+        <button type="button" class="seg-pill" data-moretab="gifts">Dárky</button>
+        <button type="button" class="seg-pill" data-moretab="physique">Postava &amp; Cíl</button>
+        <button type="button" class="seg-pill" data-moretab="settings">Nastavení</button>
+      </div>
+
+      <!-- Calendar -->
+      <div id="more-tab-calendar">
+        <div class="card">
+          <div class="card-title">Nová akce</div>
+          <form id="cal-form" class="form-stack">
+            <input id="cal-title" type="text" placeholder="Název akce" />
+            <div class="grid-2">
+              <input id="cal-date" type="date" aria-label="Datum akce" />
+              <input id="cal-time" type="time" value="12:00" aria-label="Čas akce" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-full">Přidat do kalendáře &amp; dne</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Nadcházející akce</div>
+          <div id="calendar-list"></div>
+        </div>
+      </div>
+
+      <!-- Routines -->
+      <div id="more-tab-routines" class="hidden">
+        <div class="card">
+          <div class="card-title">Nová denní rutina</div>
+          <form id="routine-form" class="form-stack">
+            <input id="rout-title" type="text" placeholder="Např. Ranní protažení / Kreatin" />
+            <div class="grid-2">
+              <input id="rout-time" type="time" value="08:00" aria-label="Čas rutiny" />
+              <button type="submit" class="btn btn-primary">Přidat rutinu</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-title">Aktivní rutiny (každý den v ose)</div>
+          <div id="routines-list"></div>
+        </div>
+      </div>
+
+      <!-- Gift & Shopping Radar (RAM-only photos, sent only on click) -->
+      <div id="more-tab-gifts" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span>🎁 Dárkový &amp; nákupní radar (z fotky)</span>
+          </div>
+          <div class="privacy-note">
+            🔒 Fotka zůstává jen dočasně v paměti (RAM) a odešle se do Gemini až po kliknutí na <strong>Analyzovat fotku</strong>. Nikdy se neukládá do localStorage ani záloh.
+          </div>
+
+          <div class="form-stack mt-12">
+            <input id="gift-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
+            <input id="gift-gallery-input" type="file" accept="image/*" class="hidden" />
+            <div class="grid-2">
+              <button type="button" class="btn btn-primary" data-action="pick-gift-camera">📸 Vyfotit věc</button>
+              <button type="button" class="btn btn-secondary" data-action="pick-gift-gallery">🖼 Z galerie</button>
+            </div>
+            <div id="gift-photo-preview-box"></div>
+
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="gift-recipient">Pro koho / příležitost</label>
+                <input id="gift-recipient" type="text" placeholder="Např. přítelkyně, táta…" />
+              </div>
+              <div>
+                <label class="field-label" for="gift-budget">Rozpočet (Kč)</label>
+                <input id="gift-budget" type="number" inputmode="numeric" min="0" placeholder="Např. 2000" />
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="gift-note">Poznámka / styl (volitelné)</label>
+              <input id="gift-note" type="text" placeholder="Např. má rád minimalismus / podobné, ale levnější…" />
+            </div>
+
+            <button type="button" class="btn btn-primary btn-full" data-action="analyze-gift-photo">Analyzovat fotku a navrhnout tipy (Gemini)</button>
+          </div>
+        </div>
+
+        <!-- Confirmation card mount point for AI gift ideas -->
+        <div id="gift-confirm-container"></div>
+
+        <!-- Manual Gift Tip Form -->
+        <div class="card">
+          <div class="card-title">Přidat tip na dárek ručně</div>
+          <form id="gift-manual-form" class="form-stack">
+            <input id="gm-title" type="text" placeholder="Název dárku / produktu" />
+            <div class="grid-2">
+              <input id="gm-recipient" type="text" placeholder="Pro koho (volitelné)" />
+              <input id="gm-budget" type="number" inputmode="numeric" min="0" placeholder="Rozpočet (Kč)" />
+            </div>
+            <input id="gm-note" type="text" placeholder="Poznámka / velikost / barva (volitelné)" />
+            <button type="submit" class="btn btn-secondary btn-full">+ Přidat do seznamu tipů</button>
+          </form>
+        </div>
+
+        <!-- Saved Gift Tips List -->
+        <div class="card">
+          <div class="card-title">
+            <span>Uložené tipy &amp; přání</span>
+            <span class="muted small" id="gifts-count-label">0 tipů</span>
+          </div>
+          <div id="gifts-list"></div>
+        </div>
+      </div>
+
+      <!-- Physique & Dream Goal (RAM-only photos, sent only on click) -->
+      <div id="more-tab-physique" class="hidden">
+        <div id="physique-saved-focus"></div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Analýza postavy vs. Dream postava</span>
+          </div>
+          <div class="privacy-note">
+            🔒 Fotky zůstávají jen dočasně v paměti (RAM) a odešlou se do Gemini výhradně po kliknutí na <strong>Analyzovat</strong>. Nikdy se neukládají do localStorage, JSON zálohy ani do gitu.
+          </div>
+
+          <div class="form-stack mt-12">
+            <div>
+              <label class="field-label">Aktuální fotky postavy (1–3 fotky: např. zepředu / z boku / zezadu)</label>
+              <input id="physique-current-input" type="file" accept="image/*" multiple class="hidden" />
+              <button type="button" class="btn btn-secondary btn-full" data-action="pick-physique-current">+ Vybrat aktuální fotky</button>
+              <div id="physique-current-previews" class="photo-preview-grid mt-8"></div>
+            </div>
+
+            <div>
+              <label class="field-label">Referenční fotka „Dream postavy“ (1 fotka)</label>
+              <input id="physique-dream-input" type="file" accept="image/*" class="hidden" />
+              <button type="button" class="btn btn-secondary btn-full" data-action="pick-physique-dream">+ Vybrat fotku dream postavy</button>
+              <div id="physique-dream-preview" class="photo-preview-grid mt-8"></div>
+            </div>
+
+            <div>
+              <label class="field-label" for="physique-note">Volitelná poznámka pro AI Coache</label>
+              <textarea id="physique-note" rows="2" placeholder="Např.: chci širší ramena a záda, cvičím 4× týdně + Muay Thai, nechci extrémní dietu..."></textarea>
+            </div>
+
+            <div class="grid-2">
+              <button type="button" class="btn btn-primary" data-action="analyze-physique">Analyzovat (Gemini)</button>
+              <button type="button" class="btn btn-secondary" data-action="clear-physique-photos">Smazat fotky z RAM</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Confirmation card mount point for physique analysis -->
+        <div id="physique-confirm-container"></div>
+      </div>
+
+      <!-- Settings -->
+      <div id="more-tab-settings" class="hidden">
+        <div class="card">
+          <div class="card-title">Profil a vzhled</div>
+          <div class="form-stack">
+            <label class="field-label">Pohlaví (ovlivňuje výpočty, orientační váhy v Gymu a motiv aplikace)</label>
+            <div class="segment-duo" role="group" aria-label="Volba pohlaví">
+              <button type="button" class="seg-duo-btn active" data-action="set-gender-theme" data-gender="male">Muž (tmavý zelený)</button>
+              <button type="button" class="seg-duo-btn" data-action="set-gender-theme" data-gender="female">Žena (tmavý růžový)</button>
+            </div>
+            <div id="gender-recalc-prompt" class="gender-prompt-bar hidden">
+              <div>Pohlaví bylo uloženo. Chceš podle něj přepočítat i denní cíle kalorií a maker, nebo ponechat stávající limity?</div>
+              <div class="grid-2">
+                <button type="button" class="btn btn-primary btn-sm" data-action="confirm-gender-recalc">Přepočítat cíle</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="dismiss-gender-recalc">Ponechat moje limity</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Výpočet kalorií a maker</div>
+          <div class="form-stack">
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="set-gender">Pohlaví</label>
+                <select id="set-gender">
+                  <option value="male">Muž</option>
+                  <option value="female">Žena</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="set-age">Věk</label>
+                <input id="set-age" type="number" inputmode="numeric" />
+              </div>
+              <div>
+                <label class="field-label" for="set-height">Výška (cm)</label>
+                <input id="set-height" type="number" inputmode="numeric" />
+              </div>
+              <div>
+                <label class="field-label" for="set-weight">Váha (kg)</label>
+                <input id="set-weight" type="number" inputmode="decimal" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="set-activity">Aktivita</label>
+                <select id="set-activity">
+                  <option value="1.2">Sedavá</option>
+                  <option value="1.375">Lehká (1-3×/týden)</option>
+                  <option value="1.55">Střední (3-5×/týden)</option>
+                  <option value="1.725">Vysoká (6-7×/týden)</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="set-goal">Cíl</label>
+                <select id="set-goal">
+                  <option value="cut">Hubnutí (−400 kcal)</option>
+                  <option value="maintain">Udržování</option>
+                  <option value="bulk">Nabírání (+300 kcal)</option>
+                </select>
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-full" data-action="recalc-macros">Přepočítat cíle automaticky</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Ruční limity maker</div>
+          <div class="form-stack">
+            <div class="grid-2">
+              <div><label class="field-label" for="lim-kcal">Kalorie (kcal)</label><input id="lim-kcal" type="number" inputmode="numeric" /></div>
+              <div><label class="field-label" for="lim-pro">Bílkoviny (g)</label><input id="lim-pro" type="number" inputmode="numeric" /></div>
+              <div><label class="field-label" for="lim-carb">Sacharidy (g)</label><input id="lim-carb" type="number" inputmode="numeric" /></div>
+              <div><label class="field-label" for="lim-fat">Tuky (g)</label><input id="lim-fat" type="number" inputmode="numeric" /></div>
+              <div><label class="field-label" for="lim-fib">Vláknina (g)</label><input id="lim-fib" type="number" inputmode="numeric" /></div>
+              <div><label class="field-label" for="lim-sug">Cukry (g)</label><input id="lim-sug" type="number" inputmode="numeric" /></div>
+            </div>
+            <div><label class="field-label" for="lim-salt">Sůl (g)</label><input id="lim-salt" type="number" inputmode="decimal" step="0.1" /></div>
+            <button type="button" class="btn btn-secondary btn-full" data-action="save-manual-limits">Uložit vlastní limity</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">AI integrace (volitelné)</div>
+          <div class="form-stack">
+            <label class="field-label" for="set-gemini-key">Gemini API klíč (uloženo pouze lokálně v telefonu, neexportuje se do zálohy)</label>
+            <input id="set-gemini-key" type="password" placeholder="AIza..." autocomplete="off" />
+            <div class="grid-2">
+              <button type="button" class="btn btn-secondary" data-action="save-gemini-key">Uložit API klíč</button>
+              <button type="button" class="btn btn-secondary" data-action="clear-ai-cache">Vymazat AI cache</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Záloha a správa dat</div>
+          <div class="form-stack">
+            <div class="grid-2">
+              <button type="button" class="btn btn-secondary" data-action="export-data">Export JSON</button>
+              <button type="button" class="btn btn-secondary" data-action="trigger-import">Import JSON</button>
+              <input id="import-file" type="file" accept="application/json" class="hidden" />
+            </div>
+            <button type="button" class="btn btn-danger btn-full" data-action="reset-all-data">Smazat všechna data (Čistý reset)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== BOTTOM NAVIGATION ==================== -->
+  <nav class="bottom-nav-wrap" aria-label="Hlavní navigace">
+    <div class="bottom-nav-inner">
+      <div class="nav-pill">
+        <button type="button" class="nav-btn active" data-view="dashboard">Přehled</button>
+        <button type="button" class="nav-btn" data-view="gym">Gym</button>
+        <button type="button" class="nav-btn" data-view="food">Jídla</button>
+        <button type="button" class="nav-btn" data-view="more">Více</button>
+      </div>
+      <button type="button" class="fab-btn" aria-label="Rychlá akce a hlasový asistent" data-action="open-quick" data-tab="voice">+</button>
+    </div>
+  </nav>
+
+  <!-- ==================== QUICK ADD & VOICE SHEET ==================== -->
+  <div id="quick-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Rychlá akce">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="pills-row pills-centered">
+        <button type="button" class="seg-pill active" data-qtab="voice">Hlas / AI</button>
+        <button type="button" class="seg-pill" data-qtab="todo">Úkol</button>
+        <button type="button" class="seg-pill" data-qtab="food">Rychlé jídlo</button>
+      </div>
+
+      <!-- Voice / Action Engine Tab -->
+      <div id="qtab-voice">
+        <div class="text-center">
+          <button type="button" id="mic-btn" class="mic-btn" data-action="toggle-voice" aria-label="Hlasový vstup">🎙️</button>
+          <div id="voice-status" class="muted small">Klepni na mikrofon nebo napiš příkaz — zápis vždy potvrdíš</div>
+        </div>
+
+        <!-- Quick Action Engine Chips -->
+        <div class="action-chips-row mt-10">
+          <button type="button" class="action-chip" data-action="run-quick-chip" data-cmd="Přidej 500 ml vody">💧 +500 ml vody</button>
+          <button type="button" class="action-chip" data-action="run-quick-chip" data-cmd="Pauza 90">⏱ Pauza 90 s</button>
+          <button type="button" class="action-chip" data-action="run-quick-chip" data-cmd="Otevři Gym">🏋️ Otevřít Gym</button>
+          <button type="button" class="action-chip" data-action="run-quick-chip" data-cmd="Nechci dnes bench press">🔄 Vyměnit cvik</button>
+          <button type="button" class="action-chip" data-action="run-quick-chip" data-cmd="Recept z lednice: kuřecí, rýže, vejce">🧊 Recept z lednice</button>
+          <button type="button" class="action-chip" data-action="run-quick-chip" data-cmd="Otevři Dárky">🎁 Dárky</button>
+        </div>
+
+        <form id="voice-form" class="form-stack mt-10">
+          <input id="voice-command-input" type="text" placeholder="Např.: Přidej 500 ml vody · Nechci bench · Úkol koupit maso v 18:00" />
+          <button type="submit" class="btn btn-primary btn-full">Rozpoznat akci</button>
+        </form>
+
+        <!-- Action Engine confirmation card mount point (zero silent writes!) -->
+        <div id="voice-action-confirm" class="mt-12"></div>
+
+        <div class="muted small voice-examples">
+          <b>Příklady příkazů (Action Engine):</b><br />
+          • „Otevři Gym / Jídla / Dárky“ · „Pauza 90“ (okamžitě)<br />
+          • „Voda 500“ · „Úkol zavolat do servisu v 15:30“ (přes potvrzení)<br />
+          • „Kalendář zubař zítra v 10:00“ · „Nechci dnes bench press“<br />
+          • „Snědl jsem 200g kuřecího a 100g rýže“ · „Recept z lednice…“
+        </div>
+      </div>
+
+      <!-- Quick Todo Tab -->
+      <div id="qtab-todo" class="hidden">
+        <form id="quick-todo-form" class="form-stack">
+          <input id="qt-title" type="text" placeholder="Co je potřeba udělat?" />
+          <input id="qt-time" type="time" value="18:00" aria-label="Čas úkolu" />
+          <button type="submit" class="btn btn-primary btn-full">Přidat do dnešní osy</button>
+        </form>
+      </div>
+
+      <!-- Quick Food Tab -->
+      <div id="qtab-food" class="hidden">
+        <form id="quick-food-form" class="form-stack">
+          <input id="qf-text" type="text" placeholder="Např. 200g kuřecí na másle a rýže nebo 500 kcal 40g bílkovin" />
+          <select id="qf-slot" aria-label="Chod jídla">
+            <option value="Snídaně">Snídaně</option>
+            <option value="Oběd" selected>Oběd</option>
+            <option value="Večeře">Večeře</option>
+            <option value="Svačina">Svačina</option>
+          </select>
+          <div class="grid-2">
+            <button type="submit" class="btn btn-secondary">Lokálně zapsat</button>
+            <button type="button" class="btn btn-primary" data-action="quick-food-ai">AI odhad (náhled)</button>
+          </div>
+          <button type="button" class="btn btn-secondary btn-full" data-action="quick-open-food-camera">📸 Vyfotit jídlo / lednici (AI verdikt)</button>
+        </form>
+        <div id="qf-ai-confirm-container" class="mt-12"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== EXERCISE PREVIEW MODAL ==================== -->
+  <div id="exercise-preview-modal" class="modal-backdrop modal-center" role="dialog" aria-modal="true" aria-label="Náhled provedení cviku">
+    <div class="modal-card" id="exercise-preview-content"></div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
